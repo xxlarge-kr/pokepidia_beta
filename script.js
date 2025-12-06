@@ -1,0 +1,492 @@
+// 타입 상성표 (공격 타입 -> 방어 타입의 배율)
+const typeEffectiveness = {
+    normal: { rock: 0.5, ghost: 0, steel: 0.5 },
+    fire: { fire: 0.5, water: 0.5, grass: 2, ice: 2, bug: 2, rock: 0.5, dragon: 0.5, steel: 2 },
+    water: { fire: 2, water: 0.5, grass: 0.5, ground: 2, rock: 2, dragon: 0.5 },
+    electric: { water: 2, electric: 0.5, grass: 0.5, ground: 0, flying: 2, dragon: 0.5 },
+    grass: { fire: 0.5, water: 2, grass: 0.5, poison: 0.5, ground: 2, flying: 0.5, bug: 0.5, rock: 2, dragon: 0.5, steel: 0.5 },
+    ice: { fire: 0.5, water: 0.5, grass: 2, ice: 0.5, ground: 2, flying: 2, dragon: 2, steel: 0.5 },
+    fighting: { normal: 2, ice: 2, poison: 0.5, flying: 0.5, psychic: 0.5, bug: 0.5, rock: 2, ghost: 0, dark: 2, steel: 2, fairy: 0.5 },
+    poison: { grass: 2, poison: 0.5, ground: 0.5, rock: 0.5, ghost: 0.5, steel: 0, fairy: 2 },
+    ground: { fire: 2, electric: 2, grass: 0.5, poison: 2, flying: 0, bug: 0.5, rock: 2, steel: 2 },
+    flying: { electric: 0.5, grass: 2, fighting: 2, bug: 2, rock: 0.5, steel: 0.5 },
+    psychic: { fighting: 2, poison: 2, psychic: 0.5, dark: 0, steel: 0.5 },
+    bug: { fire: 0.5, grass: 2, fighting: 0.5, poison: 0.5, flying: 0.5, psychic: 2, ghost: 0.5, dark: 2, steel: 0.5, fairy: 0.5 },
+    rock: { fire: 2, ice: 2, fighting: 0.5, ground: 0.5, flying: 2, bug: 2, steel: 0.5 },
+    ghost: { normal: 0, psychic: 2, ghost: 2, dark: 0.5 },
+    dragon: { dragon: 2, steel: 0.5, fairy: 0 },
+    dark: { fighting: 0.5, psychic: 2, ghost: 2, dark: 0.5, fairy: 0.5 },
+    steel: { fire: 0.5, water: 0.5, electric: 0.5, ice: 2, rock: 2, steel: 0.5, fairy: 2 },
+    fairy: { fire: 0.5, fighting: 2, poison: 0.5, dragon: 2, dark: 2, steel: 0.5 }
+};
+
+// 타입 한글명 매핑
+const typeNames = {
+    normal: '노말',
+    fire: '불꽃',
+    water: '물',
+    electric: '전기',
+    grass: '풀',
+    ice: '얼음',
+    fighting: '격투',
+    poison: '독',
+    ground: '땅',
+    flying: '비행',
+    psychic: '에스퍼',
+    bug: '벌레',
+    rock: '바위',
+    ghost: '고스트',
+    dragon: '드래곤',
+    dark: '악',
+    steel: '강철',
+    fairy: '페어리'
+};
+
+// 세대별 포켓몬 범위
+const generationRanges = {
+    1: { start: 1, end: 151 },
+    2: { start: 152, end: 251 },
+    3: { start: 252, end: 386 },
+    4: { start: 387, end: 493 },
+    5: { start: 494, end: 649 },
+    6: { start: 650, end: 721 },
+    7: { start: 722, end: 809 },
+    8: { start: 810, end: 905 },
+    9: { start: 906, end: 1025 }
+};
+
+let allPokemon = [];
+let filteredPokemon = [];
+let currentPage = 1;
+const itemsPerPage = 20;
+
+// 포켓몬 데이터 로드
+async function loadAllPokemon() {
+    const loading = document.getElementById('loading');
+    loading.classList.add('active');
+    
+    try {
+        // PokeAPI에서 모든 포켓몬 목록 가져오기 (최대 1025마리)
+        const response = await fetch('https://pokeapi.co/api/v2/pokemon?limit=1025');
+        const data = await response.json();
+        
+        // 각 포켓몬의 상세 정보 가져오기
+        const pokemonPromises = data.results.map(async (pokemon, index) => {
+            try {
+                const detailResponse = await fetch(pokemon.url);
+                const detailData = await detailResponse.json();
+                
+                // 타입 정보 추출
+                const types = detailData.types.map(t => t.type.name);
+                
+                // 능력치 추출
+                const stats = {};
+                detailData.stats.forEach(stat => {
+                    stats[stat.stat.name] = stat.base_stat;
+                });
+                
+                return {
+                    id: detailData.id,
+                    name: detailData.name,
+                    koreanName: detailData.name, // 나중에 한국어 이름으로 교체 가능
+                    image: detailData.sprites.other['official-artwork'].front_default || 
+                           detailData.sprites.front_default,
+                    types: types,
+                    stats: stats,
+                    height: detailData.height / 10, // dm을 m로 변환
+                    weight: detailData.weight / 10, // hg를 kg로 변환
+                    abilities: detailData.abilities.map(a => a.ability.name)
+                };
+            } catch (error) {
+                console.error(`포켓몬 ${index + 1} 로드 실패:`, error);
+                return null;
+            }
+        });
+        
+        const pokemonData = await Promise.all(pokemonPromises);
+        allPokemon = pokemonData.filter(p => p !== null);
+        
+        // 한국어 이름 가져오기 (선택적, API 호출이 많아서 생략 가능)
+        // 여기서는 영어 이름을 사용하되, 필요시 한국어 이름 API 호출 가능
+        
+        filteredPokemon = [...allPokemon];
+        displayPokemon();
+        loading.classList.remove('active');
+    } catch (error) {
+        console.error('포켓몬 데이터 로드 실패:', error);
+        loading.innerHTML = '<p style="color: red;">데이터를 불러오는 중 오류가 발생했습니다.</p>';
+    }
+}
+
+// 타입 상성 계산
+function calculateTypeEffectiveness(attackTypes, defenseTypes) {
+    let totalEffectiveness = 1;
+    
+    defenseTypes.forEach(defenseType => {
+        let typeEffect = 1;
+        attackTypes.forEach(attackType => {
+            const effectiveness = typeEffectiveness[attackType]?.[defenseType] || 1;
+            typeEffect *= effectiveness;
+        });
+        totalEffectiveness *= typeEffect;
+    });
+    
+    return totalEffectiveness;
+}
+
+// 포켓몬의 약점 찾기
+function findWeaknesses(pokemonTypes) {
+    const weaknesses = {};
+    
+    Object.keys(typeEffectiveness).forEach(attackType => {
+        const effectiveness = calculateTypeEffectiveness([attackType], pokemonTypes);
+        if (effectiveness > 1) {
+            if (!weaknesses[effectiveness]) {
+                weaknesses[effectiveness] = [];
+            }
+            weaknesses[effectiveness].push(attackType);
+        }
+    });
+    
+    return weaknesses;
+}
+
+// 극상성 포켓몬 찾기 (4배 이상 데미지를 주는 포켓몬)
+function findSuperEffectiveCounters(targetPokemon) {
+    const counters = [];
+    const targetWeaknesses = findWeaknesses(targetPokemon.types);
+    
+    // 4배 이상 데미지를 주는 타입 조합 찾기
+    const superEffectiveTypes = targetWeaknesses[4] || [];
+    
+    if (superEffectiveTypes.length === 0) {
+        // 2배 데미지를 주는 타입들로 대체
+        const doubleEffectiveTypes = targetWeaknesses[2] || [];
+        superEffectiveTypes.push(...doubleEffectiveTypes);
+    }
+    
+    // 해당 타입을 가진 포켓몬 찾기
+    allPokemon.forEach(pokemon => {
+        const hasSuperEffectiveType = pokemon.types.some(type => 
+            superEffectiveTypes.includes(type)
+        );
+        
+        if (hasSuperEffectiveType && pokemon.id !== targetPokemon.id) {
+            const effectiveness = calculateTypeEffectiveness(pokemon.types, targetPokemon.types);
+            if (effectiveness >= 2) {
+                counters.push({
+                    pokemon: pokemon,
+                    effectiveness: effectiveness
+                });
+            }
+        }
+    });
+    
+    // 효과성 순으로 정렬하고 상위 10개만 반환
+    return counters
+        .sort((a, b) => b.effectiveness - a.effectiveness)
+        .slice(0, 10);
+}
+
+// 포켓몬 카드 표시
+function displayPokemon() {
+    const grid = document.getElementById('pokemonGrid');
+    grid.innerHTML = '';
+    
+    const startIndex = (currentPage - 1) * itemsPerPage;
+    const endIndex = startIndex + itemsPerPage;
+    const pokemonToShow = filteredPokemon.slice(startIndex, endIndex);
+    
+    pokemonToShow.forEach(pokemon => {
+        const card = createPokemonCard(pokemon);
+        grid.appendChild(card);
+    });
+    
+    updatePagination();
+}
+
+// 포켓몬 카드 생성
+function createPokemonCard(pokemon) {
+    const card = document.createElement('div');
+    card.className = 'pokemon-card';
+    card.onclick = () => showPokemonDetail(pokemon);
+    
+    const typesHTML = pokemon.types.map(type => 
+        `<span class="type-badge type-${type}">${typeNames[type] || type}</span>`
+    ).join('');
+    
+    card.innerHTML = `
+        <div class="pokemon-number">#${String(pokemon.id).padStart(4, '0')}</div>
+        <div class="pokemon-name">${capitalizeFirst(pokemon.name)}</div>
+        <img src="${pokemon.image}" alt="${pokemon.name}" class="pokemon-image" onerror="this.src='https://via.placeholder.com/200?text=No+Image'">
+        <div class="pokemon-types">${typesHTML}</div>
+        <div class="pokemon-stats">
+            <div class="stat-item">
+                <span class="stat-label">HP</span>
+                <span class="stat-value">${pokemon.stats.hp || 0}</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">공격</span>
+                <span class="stat-value">${pokemon.stats.attack || 0}</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">방어</span>
+                <span class="stat-value">${pokemon.stats.defense || 0}</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">특공</span>
+                <span class="stat-value">${pokemon.stats['special-attack'] || 0}</span>
+            </div>
+        </div>
+    `;
+    
+    return card;
+}
+
+// 포켓몬 상세 정보 표시
+function showPokemonDetail(pokemon) {
+    const modal = document.getElementById('pokemonModal');
+    const modalBody = document.getElementById('modalBody');
+    
+    const weaknesses = findWeaknesses(pokemon.types);
+    const counters = findSuperEffectiveCounters(pokemon);
+    
+    const typesHTML = pokemon.types.map(type => 
+        `<span class="type-badge type-${type}">${typeNames[type] || type}</span>`
+    ).join('');
+    
+    // 약점 표시
+    let weaknessesHTML = '';
+    const weaknessEntries = Object.entries(weaknesses).sort((a, b) => b[0] - a[0]);
+    
+    weaknessEntries.forEach(([multiplier, types]) => {
+        const typesList = types.map(type => 
+            `<span class="type-badge type-${type}">${typeNames[type] || type}</span>`
+        ).join('');
+        
+        weaknessesHTML += `
+            <div class="weakness-item">
+                <h4>${multiplier}x 데미지</h4>
+                <div>${typesList}</div>
+            </div>
+        `;
+    });
+    
+    // 극상성 포켓몬 표시
+    let countersHTML = '';
+    if (counters.length > 0) {
+        countersHTML = `
+            <div class="weakness-section">
+                ${counters.map(counter => `
+                    <div class="weakness-item" onclick="showPokemonDetail(${JSON.stringify(counter.pokemon).replace(/"/g, '&quot;')})" style="cursor: pointer;">
+                        <h4>${capitalizeFirst(counter.pokemon.name)}</h4>
+                        <div>효과: ${counter.effectiveness}x</div>
+                        <div class="pokemon-types">
+                            ${counter.pokemon.types.map(type => 
+                                `<span class="type-badge type-${type}">${typeNames[type] || type}</span>`
+                            ).join('')}
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    } else {
+        countersHTML = '<p>극상성 포켓몬을 찾을 수 없습니다.</p>';
+    }
+    
+    modalBody.innerHTML = `
+        <div class="modal-header">
+            <h2>${capitalizeFirst(pokemon.name)}</h2>
+            <div>#${String(pokemon.id).padStart(4, '0')}</div>
+        </div>
+        <img src="${pokemon.image}" alt="${pokemon.name}" class="modal-image" onerror="this.src='https://via.placeholder.com/200?text=No+Image'">
+        
+        <div class="detail-section">
+            <h3>타입</h3>
+            <div class="pokemon-types">${typesHTML}</div>
+        </div>
+        
+        <div class="detail-section">
+            <h3>능력치</h3>
+            <div class="pokemon-stats" style="grid-template-columns: 1fr;">
+                <div class="stat-item">
+                    <span class="stat-label">HP</span>
+                    <span class="stat-value">${pokemon.stats.hp || 0}</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">공격</span>
+                    <span class="stat-value">${pokemon.stats.attack || 0}</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">방어</span>
+                    <span class="stat-value">${pokemon.stats.defense || 0}</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">특수공격</span>
+                    <span class="stat-value">${pokemon.stats['special-attack'] || 0}</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">특수방어</span>
+                    <span class="stat-value">${pokemon.stats['special-defense'] || 0}</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">스피드</span>
+                    <span class="stat-value">${pokemon.stats.speed || 0}</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="detail-section">
+            <h3>기본 정보</h3>
+            <p><strong>키:</strong> ${pokemon.height}m</p>
+            <p><strong>몸무게:</strong> ${pokemon.weight}kg</p>
+            <p><strong>특성:</strong> ${pokemon.abilities.map(a => capitalizeFirst(a)).join(', ')}</p>
+        </div>
+        
+        <div class="detail-section">
+            <h3>약점 (받는 데미지)</h3>
+            <div class="weakness-section">
+                ${weaknessesHTML || '<p>약점이 없습니다.</p>'}
+            </div>
+        </div>
+        
+        <div class="detail-section">
+            <h3>극상성 포켓몬 (추천 카운터)</h3>
+            ${countersHTML}
+        </div>
+    `;
+    
+    modal.classList.add('active');
+}
+
+// 페이지네이션 업데이트
+function updatePagination() {
+    const pagination = document.getElementById('pagination');
+    const totalPages = Math.ceil(filteredPokemon.length / itemsPerPage);
+    
+    if (totalPages <= 1) {
+        pagination.innerHTML = '';
+        return;
+    }
+    
+    let paginationHTML = '';
+    
+    // 이전 버튼
+    paginationHTML += `
+        <button ${currentPage === 1 ? 'disabled' : ''} onclick="changePage(${currentPage - 1})">
+            이전
+        </button>
+    `;
+    
+    // 페이지 번호
+    const maxVisiblePages = 5;
+    let startPage = Math.max(1, currentPage - Math.floor(maxVisiblePages / 2));
+    let endPage = Math.min(totalPages, startPage + maxVisiblePages - 1);
+    
+    if (endPage - startPage < maxVisiblePages - 1) {
+        startPage = Math.max(1, endPage - maxVisiblePages + 1);
+    }
+    
+    if (startPage > 1) {
+        paginationHTML += `<button onclick="changePage(1)">1</button>`;
+        if (startPage > 2) {
+            paginationHTML += `<span>...</span>`;
+        }
+    }
+    
+    for (let i = startPage; i <= endPage; i++) {
+        paginationHTML += `
+            <button class="${i === currentPage ? 'active' : ''}" onclick="changePage(${i})">
+                ${i}
+            </button>
+        `;
+    }
+    
+    if (endPage < totalPages) {
+        if (endPage < totalPages - 1) {
+            paginationHTML += `<span>...</span>`;
+        }
+        paginationHTML += `<button onclick="changePage(${totalPages})">${totalPages}</button>`;
+    }
+    
+    // 다음 버튼
+    paginationHTML += `
+        <button ${currentPage === totalPages ? 'disabled' : ''} onclick="changePage(${currentPage + 1})">
+            다음
+        </button>
+    `;
+    
+    pagination.innerHTML = paginationHTML;
+}
+
+// 페이지 변경
+function changePage(page) {
+    currentPage = page;
+    displayPokemon();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// 검색 및 필터링
+function filterPokemon() {
+    const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+    const typeFilter = document.getElementById('typeFilter').value;
+    const generationFilter = document.getElementById('generationFilter').value;
+    
+    filteredPokemon = allPokemon.filter(pokemon => {
+        // 검색어 필터
+        const matchesSearch = !searchTerm || 
+            pokemon.name.toLowerCase().includes(searchTerm) ||
+            String(pokemon.id).includes(searchTerm);
+        
+        // 타입 필터
+        const matchesType = !typeFilter || 
+            pokemon.types.includes(typeFilter);
+        
+        // 세대 필터
+        let matchesGeneration = true;
+        if (generationFilter) {
+            const range = generationRanges[generationFilter];
+            matchesGeneration = pokemon.id >= range.start && pokemon.id <= range.end;
+        }
+        
+        return matchesSearch && matchesType && matchesGeneration;
+    });
+    
+    currentPage = 1;
+    displayPokemon();
+}
+
+// 유틸리티 함수
+function capitalizeFirst(str) {
+    return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+// 이벤트 리스너
+document.addEventListener('DOMContentLoaded', () => {
+    loadAllPokemon();
+    
+    document.getElementById('searchBtn').addEventListener('click', filterPokemon);
+    document.getElementById('searchInput').addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+            filterPokemon();
+        }
+    });
+    document.getElementById('typeFilter').addEventListener('change', filterPokemon);
+    document.getElementById('generationFilter').addEventListener('change', filterPokemon);
+    
+    // 모달 닫기
+    document.querySelector('.close').addEventListener('click', () => {
+        document.getElementById('pokemonModal').classList.remove('active');
+    });
+    
+    document.getElementById('pokemonModal').addEventListener('click', (e) => {
+        if (e.target.id === 'pokemonModal') {
+            document.getElementById('pokemonModal').classList.remove('active');
+        }
+    });
+});
+
+// 전역 함수로 노출 (인라인 이벤트 핸들러용)
+window.changePage = changePage;
+window.showPokemonDetail = showPokemonDetail;
+

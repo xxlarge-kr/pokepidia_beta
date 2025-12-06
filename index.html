@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>포켓몬 완전도감 - 모든 세대 포켓몬 사전</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header>
+        <div class="container">
+            <h1>포켓몬 완전도감</h1>
+            <p class="subtitle">1세대부터 현재까지 모든 포켓몬 정보</p>
+        </div>
+    </header>
+
+    <main class="container">
+        <div class="search-section">
+            <div class="search-box">
+                <input type="text" id="searchInput" placeholder="포켓몬 이름 또는 번호로 검색...">
+                <button id="searchBtn">검색</button>
+            </div>
+            <div class="filter-section">
+                <select id="typeFilter">
+                    <option value="">모든 타입</option>
+                    <option value="normal">노말</option>
+                    <option value="fire">불꽃</option>
+                    <option value="water">물</option>
+                    <option value="electric">전기</option>
+                    <option value="grass">풀</option>
+                    <option value="ice">얼음</option>
+                    <option value="fighting">격투</option>
+                    <option value="poison">독</option>
+                    <option value="ground">땅</option>
+                    <option value="flying">비행</option>
+                    <option value="psychic">에스퍼</option>
+                    <option value="bug">벌레</option>
+                    <option value="rock">바위</option>
+                    <option value="ghost">고스트</option>
+                    <option value="dragon">드래곤</option>
+                    <option value="dark">악</option>
+                    <option value="steel">강철</option>
+                    <option value="fairy">페어리</option>
+                </select>
+                <select id="generationFilter">
+                    <option value="">모든 세대</option>
+                    <option value="1">1세대 (151마리)</option>
+                    <option value="2">2세대 (100마리)</option>
+                    <option value="3">3세대 (135마리)</option>
+                    <option value="4">4세대 (107마리)</option>
+                    <option value="5">5세대 (156마리)</option>
+                    <option value="6">6세대 (72마리)</option>
+                    <option value="7">7세대 (88마리)</option>
+                    <option value="8">8세대 (96마리)</option>
+                    <option value="9">9세대 (120마리)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>포켓몬 데이터를 불러오는 중...</p>
+        </div>
+
+        <div class="pokemon-grid" id="pokemonGrid"></div>
+
+        <div class="pagination" id="pagination"></div>
+    </main>
+
+    <div class="modal" id="pokemonModal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <div id="modalBody"></div>
+        </div>
+    </div>
+
+    <footer>
+        <div class="container">
+            <p>포켓몬 데이터 제공: <a href="https://pokeapi.co/" target="_blank">PokeAPI</a></p>
+        </div>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>
+
