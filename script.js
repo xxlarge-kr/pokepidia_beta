@@ -449,30 +449,11 @@ function showPokemonDetail(pokemon) {
         
         <div class="detail-section">
             <h3>능력치</h3>
-            <div class="pokemon-stats" style="grid-template-columns: 1fr;">
-                <div class="stat-item">
-                    <span class="stat-label">HP</span>
-                    <span class="stat-value">${pokemon.stats.hp || 0}</span>
-                </div>
-                <div class="stat-item">
-                    <span class="stat-label">공격</span>
-                    <span class="stat-value">${pokemon.stats.attack || 0}</span>
-                </div>
-                <div class="stat-item">
-                    <span class="stat-label">방어</span>
-                    <span class="stat-value">${pokemon.stats.defense || 0}</span>
-                </div>
-                <div class="stat-item">
-                    <span class="stat-label">특수공격</span>
-                    <span class="stat-value">${pokemon.stats['special-attack'] || 0}</span>
-                </div>
-                <div class="stat-item">
-                    <span class="stat-label">특수방어</span>
-                    <span class="stat-value">${pokemon.stats['special-defense'] || 0}</span>
-                </div>
-                <div class="stat-item">
-                    <span class="stat-label">스피드</span>
-                    <span class="stat-value">${pokemon.stats.speed || 0}</span>
+            ${createRadarChart(pokemon.stats)}
+            <div class="stat-summary">
+                <div class="stat-summary-item">
+                    <span class="stat-summary-label">총합</span>
+                    <span class="stat-summary-value">${(pokemon.stats.hp || 0) + (pokemon.stats.attack || 0) + (pokemon.stats.defense || 0) + (pokemon.stats['special-attack'] || 0) + (pokemon.stats['special-defense'] || 0) + (pokemon.stats.speed || 0)}</span>
                 </div>
             </div>
         </div>
@@ -607,6 +588,98 @@ function filterPokemon() {
     
     currentPage = 1;
     displayPokemon();
+}
+
+// 육각형 그래프 생성 함수
+function createRadarChart(stats) {
+    const statNames = ['HP', '공격', '방어', '특수공격', '특수방어', '스피드'];
+    const statKeys = ['hp', 'attack', 'defense', 'special-attack', 'special-defense', 'speed'];
+    const maxStat = 255; // 포켓몬 능력치 최대값
+    
+    const centerX = 150;
+    const centerY = 150;
+    const radius = 100;
+    
+    // 각 능력치의 각도 계산 (6각형)
+    const angles = [];
+    for (let i = 0; i < 6; i++) {
+        angles.push((i * 60 - 90) * (Math.PI / 180)); // -90도부터 시작하여 위쪽이 HP
+    }
+    
+    // 능력치 값 정규화 (0-100%)
+    const normalizedStats = statKeys.map(key => {
+        const value = stats[key] || 0;
+        return (value / maxStat) * 100;
+    });
+    
+    // 육각형 그리드 라인 생성
+    let gridLines = '';
+    for (let level = 1; level <= 5; level++) {
+        const levelRadius = (radius * level) / 5;
+        const points = angles.map((angle, i) => {
+            const x = centerX + levelRadius * Math.cos(angle);
+            const y = centerY + levelRadius * Math.sin(angle);
+            return `${x},${y}`;
+        }).join(' ');
+        gridLines += `<polygon points="${points}" fill="none" stroke="#e2e8f0" stroke-width="1"/>`;
+    }
+    
+    // 축 라인 생성
+    let axisLines = '';
+    angles.forEach(angle => {
+        const x = centerX + radius * Math.cos(angle);
+        const y = centerY + radius * Math.sin(angle);
+        axisLines += `<line x1="${centerX}" y1="${centerY}" x2="${x}" y2="${y}" stroke="#e2e8f0" stroke-width="1"/>`;
+    });
+    
+    // 능력치 데이터 포인트 생성
+    const dataPoints = angles.map((angle, i) => {
+        const valueRadius = (radius * normalizedStats[i]) / 100;
+        const x = centerX + valueRadius * Math.cos(angle);
+        const y = centerY + valueRadius * Math.sin(angle);
+        return `${x},${y}`;
+    }).join(' ');
+    
+    // 능력치 영역 채우기
+    const dataArea = `<polygon points="${dataPoints}" fill="rgba(59, 130, 246, 0.3)" stroke="#3b82f6" stroke-width="2"/>`;
+    
+    // 능력치 포인트 표시
+    const dataDots = angles.map((angle, i) => {
+        const valueRadius = (radius * normalizedStats[i]) / 100;
+        const x = centerX + valueRadius * Math.cos(angle);
+        const y = centerY + valueRadius * Math.sin(angle);
+        return `<circle cx="${x}" cy="${y}" r="4" fill="#3b82f6"/>`;
+    }).join('');
+    
+    // 능력치 라벨 생성
+    const labels = angles.map((angle, i) => {
+        const labelRadius = radius + 25;
+        const x = centerX + labelRadius * Math.cos(angle);
+        const y = centerY + labelRadius * Math.sin(angle);
+        const value = stats[statKeys[i]] || 0;
+        return `
+            <text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" 
+                  font-size="12" font-weight="600" fill="#1e293b">
+                ${statNames[i]}
+            </text>
+            <text x="${x}" y="${y + 15}" text-anchor="middle" dominant-baseline="middle" 
+                  font-size="11" fill="#64748b">
+                ${value}
+            </text>
+        `;
+    }).join('');
+    
+    return `
+        <div class="radar-chart-container">
+            <svg width="300" height="300" viewBox="0 0 300 300" class="radar-chart">
+                ${gridLines}
+                ${axisLines}
+                ${dataArea}
+                ${dataDots}
+                ${labels}
+            </svg>
+        </div>
+    `;
 }
 
 // 유틸리티 함수
