@@ -292,6 +292,59 @@ header h1 {
     color: var(--primary-color);
 }
 
+/* 진화 단계 스타일 */
+.evolution-chain {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-top: 1rem;
+}
+
+.evolution-item {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.evolution-pokemon {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 1rem;
+    background: var(--background);
+    border-radius: 12px;
+    transition: transform 0.3s, box-shadow 0.3s;
+    min-width: 120px;
+}
+
+.evolution-pokemon:hover {
+    transform: translateY(-5px);
+    box-shadow: var(--shadow);
+}
+
+.evolution-arrow {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-size: 1.5rem;
+    color: var(--text-secondary);
+    min-width: 60px;
+}
+
+@media (max-width: 768px) {
+    .evolution-chain {
+        flex-direction: column;
+    }
+    
+    .evolution-arrow {
+        transform: rotate(90deg);
+        min-width: auto;
+        min-height: 60px;
+    }
+}
+
 .modal {
     display: none;
     position: fixed;

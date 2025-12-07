@@ -85,17 +85,56 @@ async function loadAllPokemon() {
                     stats[stat.stat.name] = stat.base_stat;
                 });
                 
-                // 한국어 이름 가져오기
+                // 한국어 이름, 분류, 설명 가져오기
                 let koreanName = detailData.name; // 기본값은 영어 이름
+                let classification = '';
+                let description = '';
+                let evolutionChainUrl = '';
+                
                 try {
                     const speciesResponse = await fetch(`https://pokeapi.co/api/v2/pokemon-species/${detailData.id}`);
                     const speciesData = await speciesResponse.json();
+                    
+                    // 한국어 이름
                     const koreanNameObj = speciesData.names.find(name => name.language.name === 'ko');
                     if (koreanNameObj) {
                         koreanName = koreanNameObj.name;
                     }
+                    
+                    // 분류 (genus)
+                    const koreanGenus = speciesData.genera.find(genus => genus.language.name === 'ko');
+                    if (koreanGenus) {
+                        classification = koreanGenus.genus;
+                    } else {
+                        const englishGenus = speciesData.genera.find(genus => genus.language.name === 'en');
+                        if (englishGenus) {
+                            classification = englishGenus.genus;
+                        }
+                    }
+                    
+                    // 설명 (flavor_text)
+                    const koreanFlavor = speciesData.flavor_text_entries.find(
+                        entry => entry.language.name === 'ko' && 
+                        (entry.version.name === 'sword' || entry.version.name === 'shield' || 
+                         entry.version.name === 'sun' || entry.version.name === 'moon' ||
+                         entry.version.name === 'scarlet' || entry.version.name === 'violet')
+                    );
+                    if (koreanFlavor) {
+                        description = koreanFlavor.flavor_text.replace(/\f/g, ' ').replace(/\n/g, ' ');
+                    } else {
+                        const englishFlavor = speciesData.flavor_text_entries.find(
+                            entry => entry.language.name === 'en'
+                        );
+                        if (englishFlavor) {
+                            description = englishFlavor.flavor_text.replace(/\f/g, ' ').replace(/\n/g, ' ');
+                        }
+                    }
+                    
+                    // 진화 체인 URL
+                    evolutionChainUrl = speciesData.evolution_chain?.url || '';
+                    
                 } catch (error) {
-                    console.warn(`포켓몬 ${detailData.id}의 한국어 이름을 가져오지 못했습니다.`);
+                    console.warn(`포켓몬 ${detailData.id}의 추가 정보를 가져오지 못했습니다.`);
                 }
                 
                 // 기술 정보 추출 (타입별로 그룹화)
@@ -126,7 +165,10 @@ async function loadAllPokemon() {
                     height: detailData.height / 10, // dm을 m로 변환
                     weight: detailData.weight / 10, // hg를 kg로 변환
                     abilities: detailData.abilities.map(a => a.ability.name),
-                    moves: detailData.moves.map(m => m.move.name) // 기술 목록 저장
+                    moves: detailData.moves.map(m => m.move.name), // 기술 목록 저장
+                    classification: classification,
+                    description: description,
+                    evolutionChainUrl: evolutionChainUrl
                 };
             } catch (error) {
                 console.error(`포켓몬 ${index + 1} 로드 실패:`, error);
@@ -346,14 +388,73 @@ function createPokemonCard(pokemon) {
     return card;
 }
 
+// 진화 단계 가져오기
+async function getEvolutionChain(evolutionChainUrl) {
+    if (!evolutionChainUrl) return [];
+    
+    try {
+        const response = await fetch(evolutionChainUrl);
+        const data = await response.json();
+        
+        const evolutionChain = [];
+        
+        function processChain(chain, evolutionDetails = []) {
+            const speciesUrl = chain.species.url;
+            const speciesId = parseInt(speciesUrl.split('/').slice(-2, -1)[0]);
+            
+            evolutionChain.push({
+                id: speciesId,
+                name: chain.species.name,
+                evolutionDetails: evolutionDetails
+            });
+            
+            // 다음 진화 단계 처리
+            if (chain.evolves_to && chain.evolves_to.length > 0) {
+                chain.evolves_to.forEach(nextEvo => {
+                    const details = [];
+                    if (nextEvo.evolution_details && nextEvo.evolution_details.length > 0) {
+                        const detail = nextEvo.evolution_details[0];
+                        if (detail.min_level) details.push(`레벨 ${detail.min_level}`);
+                        if (detail.item) details.push(detail.item.name);
+                        if (detail.trigger?.name === 'trade') details.push('교환');
+                        if (detail.trigger?.name === 'use-item') details.push('아이템 사용');
+                        if (detail.trigger?.name === 'level-up') {
+                            if (!detail.min_level) details.push('레벨업');
+                        }
+                    }
+                    processChain(nextEvo, details);
+                });
+            }
+        }
+        
+        processChain(data.chain);
+        return evolutionChain;
+    } catch (error) {
+        console.warn('진화 단계 정보를 가져오지 못했습니다:', error);
+        return [];
+    }
+}
+
 // 포켓몬 상세 정보 표시
-function showPokemonDetail(pokemon) {
+async function showPokemonDetail(pokemon) {
     const modal = document.getElementById('pokemonModal');
     const modalBody = document.getElementById('modalBody');
+    
+    // 로딩 표시
+    modal.classList.add('active');
+    modalBody.innerHTML = `
+        <div style="text-align: center; padding: 2rem;">
+            <div class="spinner"></div>
+            <p>상세 정보를 불러오는 중...</p>
+        </div>
+    `;
     
     const weaknesses = findWeaknesses(pokemon.types);
     const counters = findSuperEffectiveCounters(pokemon);
     const advantages = findAdvantageousMatchups(pokemon);
+    
+    // 진화 단계 가져오기
+    const evolutionChain = await getEvolutionChain(pokemon.evolutionChainUrl);
     
     const typesHTML = pokemon.types.map(type => 
         `<span class="type-badge type-${type}">${typeNames[type] || type}</span>`
@@ -383,8 +484,15 @@ function showPokemonDetail(pokemon) {
             <div class="weakness-section">
                 ${counters.map(counter => `
                     <div class="weakness-item" onclick="showPokemonDetail(${JSON.stringify(counter.pokemon).replace(/"/g, '&quot;')})" style="cursor: pointer;">
-                        <h4>${counter.pokemon.koreanName}</h4>
-                        <div>효과: ${counter.effectiveness}x</div>
+                        <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;">
+                            <img src="${counter.pokemon.image}" alt="${counter.pokemon.koreanName}" 
+                                 style="width: 60px; height: 60px; object-fit: contain; background: #f1f5f9; border-radius: 8px; padding: 4px;"
+                                 onerror="this.src='https://via.placeholder.com/60?text=No+Image'">
+                            <div>
+                                <h4 style="margin: 0;">${counter.pokemon.koreanName}</h4>
+                                <div style="color: var(--secondary-color); font-weight: 600; font-size: 0.9rem;">효과: ${counter.effectiveness}x</div>
+                            </div>
+                        </div>
                         <div class="pokemon-types">
                             ${counter.pokemon.types.map(type => 
                                 `<span class="type-badge type-${type}">${typeNames[type] || type}</span>`
@@ -410,9 +518,14 @@ function showPokemonDetail(pokemon) {
                     
                     return `
                         <div class="weakness-item" onclick="showPokemonDetail(${JSON.stringify(advantage.pokemon).replace(/"/g, '&quot;')})" style="cursor: pointer; border-left-color: #10b981;">
-                            <h4>${advantage.pokemon.koreanName}</h4>
-                            <div style="margin-bottom: 0.5rem;">
-                                <span style="color: #10b981; font-weight: 600;">효과: ${advantage.effectiveness}x 데미지</span>
+                            <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;">
+                                <img src="${advantage.pokemon.image}" alt="${advantage.pokemon.koreanName}" 
+                                     style="width: 60px; height: 60px; object-fit: contain; background: #f1f5f9; border-radius: 8px; padding: 4px;"
+                                     onerror="this.src='https://via.placeholder.com/60?text=No+Image'">
+                                <div>
+                                    <h4 style="margin: 0;">${advantage.pokemon.koreanName}</h4>
+                                    <div style="color: #10b981; font-weight: 600; font-size: 0.9rem;">효과: ${advantage.effectiveness}x 데미지</div>
+                                </div>
                             </div>
                             <div style="margin-bottom: 0.5rem;">
                                 <strong style="font-size: 0.9rem; color: #64748b;">추천 기술 타입:</strong>
@@ -459,11 +572,53 @@ function showPokemonDetail(pokemon) {
         </div>
         
         <div class="detail-section">
+            <h3>설명</h3>
+            ${pokemon.classification ? `<p style="color: var(--text-secondary); margin-bottom: 0.5rem;"><strong>분류:</strong> ${pokemon.classification}</p>` : ''}
+            ${pokemon.description ? `<p style="line-height: 1.8; color: var(--text-primary);">${pokemon.description}</p>` : '<p style="color: var(--text-secondary);">설명 정보가 없습니다.</p>'}
+        </div>
+        
+        <div class="detail-section">
             <h3>기본 정보</h3>
             <p><strong>키:</strong> ${pokemon.height}m</p>
             <p><strong>몸무게:</strong> ${pokemon.weight}kg</p>
             <p><strong>특성:</strong> ${pokemon.abilities.map(a => capitalizeFirst(a)).join(', ')}</p>
         </div>
+        
+        ${evolutionChain.length > 0 ? `
+        <div class="detail-section">
+            <h3>진화 단계</h3>
+            <div class="evolution-chain">
+                ${evolutionChain.map((evo, index) => {
+                    const evoPokemon = allPokemon.find(p => p.id === evo.id);
+                    if (!evoPokemon) return '';
+                    
+                    return `
+                        <div class="evolution-item">
+                            <div class="evolution-pokemon" onclick="showPokemonDetail(${JSON.stringify(evoPokemon).replace(/"/g, '&quot;')})" style="cursor: pointer;">
+                                <img src="${evoPokemon.image}" alt="${evoPokemon.koreanName}" 
+                                     style="width: 80px; height: 80px; object-fit: contain; background: #f1f5f9; border-radius: 12px; padding: 8px; margin-bottom: 0.5rem;"
+                                     onerror="this.src='https://via.placeholder.com/80?text=No+Image'">
+                                <div style="text-align: center;">
+                                    <div style="font-weight: 600; margin-bottom: 0.25rem;">${evoPokemon.koreanName}</div>
+                                    <div style="font-size: 0.85rem; color: var(--text-secondary);">#${String(evo.id).padStart(4, '0')}</div>
+                                </div>
+                            </div>
+                            ${index < evolutionChain.length - 1 ? `
+                                <div class="evolution-arrow">
+                                    <span style="color: var(--text-secondary);">→</span>
+                                    ${evo.evolutionDetails.length > 0 ? `
+                                        <div style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 0.25rem;">
+                                            ${evo.evolutionDetails[0]}
+                                        </div>
+                                    ` : ''}
+                                </div>
+                            ` : ''}
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        </div>
+        ` : ''}
         
         <div class="detail-section">
             <h3>약점 (받는 데미지)</h3>
