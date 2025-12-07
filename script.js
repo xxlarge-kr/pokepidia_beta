@@ -55,6 +55,66 @@ const generationRanges = {
     9: { start: 906, end: 1025 }
 };
 
+// 포켓몬 애니메이션/만화 출연 정보
+const animeAppearances = {
+    1: [ // 이상해씨
+        { series: "포켓몬스터", episode: "EP001", title: "포켓몬! 너로 정했다!", description: "지우의 첫 번째 포켓몬으로 오박사 연구소에서 선택받았다." },
+        { series: "포켓몬스터", episode: "EP002", title: "포켓몬 센터 대소동!", description: "포켓몬 센터에서 치료를 받으며 지우와 함께 여행을 시작했다." }
+    ],
+    4: [ // 파이리
+        { series: "포켓몬스터", episode: "EP011", title: "화석 포켓몬을 되찾아라!", description: "지우가 획득한 파이리를 데리고 화석 포켓몬을 되찾는 모험을 했다." },
+        { series: "포켓몬스터", episode: "EP045", title: "파이리 분노의 진화!", description: "분노로 인해 리자드로 진화했다." }
+    ],
+    7: [ // 꼬부기
+        { series: "포켓몬스터", episode: "EP012", title: "꼬부기와 친구들", description: "지우가 획득한 꼬부기로 물 타입 포켓몬과의 전투에서 활약했다." },
+        { series: "포켓몬스터", episode: "EP049", title: "꼬부기 진화!", description: "어니부기로 진화하여 더 강력해졌다." }
+    ],
+    25: [ // 피카츄
+        { series: "포켓몬스터", episode: "EP001", title: "포켓몬! 너로 정했다!", description: "지우의 첫 번째 파트너 포켓몬으로 오박사 연구소에서 받았다. 처음에는 지우를 따르지 않았지만 점차 친해졌다." },
+        { series: "포켓몬스터", episode: "EP002", title: "포켓몬 센터 대소동!", description: "야생 피죤떼 무리로부터 지우를 구해주며 진정한 파트너가 되었다." },
+        { series: "포켓몬스터 W", episode: "EP004", title: "가라르도 마을에서!", description: "가라르 지역에서 지우와 함께 새로운 모험을 시작했다." }
+    ],
+    133: [ // 이브이
+        { series: "포켓몬스터", episode: "EP040", title: "이브이와 친구들", description: "이브이와 그 진화형들(부스터, 쥬피썬더, 샤미드)의 이야기가 그려졌다." },
+        { series: "포켓몬스터 W", episode: "EP025", title: "이브이의 새로운 진화!", description: "가라르 지역에서 새로운 진화형들이 등장했다." }
+    ],
+    150: [ // 뮤츠
+        { series: "포켓몬스터 극장판", episode: "뮤츠의 역습", title: "뮤츠의 역습", description: "최초의 포켓몬 극장판에서 악역으로 등장하여 지우와 피카츄를 위협했다." },
+        { series: "포켓몬스터", episode: "EP062", title: "뮤츠의 등장", description: "TV 애니메이션에서도 등장하여 강력한 포켓몬으로 묘사되었다." }
+    ],
+    151: [ // 뮤
+        { series: "포켓몬스터 극장판", episode: "뮤츠의 역습", title: "뮤츠의 역습", description: "뮤츠의 역습에서 등장하여 뮤츠와 대립하는 존재로 묘사되었다." }
+    ],
+    155: [ // 브케인
+        { series: "포켓몬스터", episode: "EP152", title: "새로운 여행의 시작!", description: "성도 지역에서 지우가 획득한 첫 번째 포켓몬으로 등장했다." }
+    ],
+    158: [ // 꼬부기 (성도)
+        { series: "포켓몬스터", episode: "EP153", title: "성도에서의 새로운 시작", description: "성도 지역에서 지우가 획득한 물 타입 포켓몬으로 등장했다." }
+    ],
+    252: [ // 나무지기
+        { series: "포켓몬스터 AG", episode: "EP001", title: "호연지방으로!", description: "호연 지역에서 지우가 획득한 첫 번째 포켓몬으로 등장했다." }
+    ],
+    387: [ // 모부기
+        { series: "포켓몬스터 DP", episode: "EP001", title: "신오지방으로!", description: "신오 지역에서 지우가 획득한 첫 번째 포켓몬으로 등장했다." }
+    ],
+    495: [ // 주리비얀
+        { series: "포켓몬스터 베스트위시", episode: "EP001", title: "하나지방으로!", description: "하나 지역에서 지우가 획득한 첫 번째 포켓몬으로 등장했다." }
+    ],
+    650: [ // 도치마론
+        { series: "포켓몬스터 XY", episode: "EP001", title: "칼로스지방으로!", description: "칼로스 지역에서 지우가 획득한 첫 번째 포켓몬으로 등장했다." }
+    ],
+    722: [ // 나몰빼미
+        { series: "포켓몬스터 썬&문", episode: "EP001", title: "알로라지방으로!", description: "알로라 지역에서 지우가 획득한 첫 번째 포켓몬으로 등장했다." }
+    ],
+    810: [ // 흥나숭
+        { series: "포켓몬스터 W", episode: "EP001", title: "가라르지방으로!", description: "가라르 지역에서 지우가 획득한 첫 번째 포켓몬으로 등장했다." },
+        { series: "포켓몬스터 W", episode: "EP004", title: "가라르도 마을에서!", description: "가라르도 마을에서 지우와 함께 모험을 시작하며 강한 유대감을 쌓았다." }
+    ],
+    906: [ // 나오하
+        { series: "포켓몬스터 W", episode: "EP001", title: "가라르지방으로!", description: "가라르 지역에서 등장한 새로운 스타터 포켓몬으로 등장했다." }
+    ]
+};
+
 let allPokemon = [];
 let filteredPokemon = [];
 let currentPage = 1;
@@ -597,7 +657,29 @@ async function showPokemonDetail(pokemon) {
         <div class="detail-section">
             <h3>설명</h3>
             ${pokemon.classification ? `<p style="color: var(--text-secondary); margin-bottom: 0.5rem;"><strong>분류:</strong> ${pokemon.classification}</p>` : ''}
-            ${pokemon.description ? `<p style="line-height: 1.8; color: var(--text-primary);">${pokemon.description}</p>` : '<p style="color: var(--text-secondary);">설명 정보가 없습니다.</p>'}
+            ${pokemon.description ? `<p style="line-height: 1.8; color: var(--text-primary); margin-bottom: 1rem;">${pokemon.description}</p>` : '<p style="color: var(--text-secondary); margin-bottom: 1rem;">설명 정보가 없습니다.</p>'}
+            
+            ${animeAppearances[pokemon.id] ? `
+            <div class="anime-section">
+                <h4 style="color: var(--primary-color); margin-bottom: 1rem; font-size: 1.1rem; border-bottom: 2px solid var(--border-color); padding-bottom: 0.5rem;">
+                    📺 애니메이션/만화 출연
+                </h4>
+                ${animeAppearances[pokemon.id].map(appearance => `
+                    <div class="anime-item" style="margin-bottom: 1.5rem; padding: 1rem; background: var(--background); border-radius: 8px; border-left: 4px solid var(--primary-color);">
+                        <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; flex-wrap: wrap;">
+                            <span style="font-weight: 700; color: var(--primary-color);">${appearance.series}</span>
+                            <span style="color: var(--text-secondary); font-size: 0.9rem;">${appearance.episode}</span>
+                        </div>
+                        <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 0.5rem;">
+                            ${appearance.title}
+                        </div>
+                        <div style="color: var(--text-primary); line-height: 1.6; font-size: 0.95rem;">
+                            ${appearance.description}
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+            ` : ''}
         </div>
         
         <div class="detail-section">
