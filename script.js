@@ -112,21 +112,38 @@ async function loadAllPokemon() {
                         }
                     }
                     
-                    // 설명 (flavor_text)
-                    const koreanFlavor = speciesData.flavor_text_entries.find(
-                        entry => entry.language.name === 'ko' && 
-                        (entry.version.name === 'sword' || entry.version.name === 'shield' || 
-                         entry.version.name === 'sun' || entry.version.name === 'moon' ||
-                         entry.version.name === 'scarlet' || entry.version.name === 'violet')
+                    // 설명 (flavor_text) - 여러 버전의 설명을 합쳐서 더 자세하게
+                    const koreanFlavors = speciesData.flavor_text_entries.filter(
+                        entry => entry.language.name === 'ko'
                     );
-                    if (koreanFlavor) {
-                        description = koreanFlavor.flavor_text.replace(/\f/g, ' ').replace(/\n/g, ' ');
+                    if (koreanFlavors.length > 0) {
+                        // 최신 버전 우선, 그 다음 다양한 버전의 설명 수집
+                        const recentVersions = ['scarlet', 'violet', 'sword', 'shield', 'sun', 'moon', 'ultra-sun', 'ultra-moon'];
+                        let foundDescriptions = [];
+                        
+                        for (const version of recentVersions) {
+                            const versionFlavor = koreanFlavors.find(entry => entry.version.name === version);
+                            if (versionFlavor) {
+                                foundDescriptions.push(versionFlavor.flavor_text.replace(/\f/g, ' ').replace(/\n/g, ' '));
+                            }
+                        }
+                        
+                        // 중복 제거하고 합치기
+                        const uniqueDescriptions = [...new Set(foundDescriptions)];
+                        description = uniqueDescriptions.join(' ');
+                        
+                        // 설명이 없으면 첫 번째 한국어 설명 사용
+                        if (!description && koreanFlavors.length > 0) {
+                            description = koreanFlavors[0].flavor_text.replace(/\f/g, ' ').replace(/\n/g, ' ');
+                        }
                     } else {
-                        const englishFlavor = speciesData.flavor_text_entries.find(
+                        // 영어 설명도 여러 개 수집
+                        const englishFlavors = speciesData.flavor_text_entries.filter(
                             entry => entry.language.name === 'en'
                         );
-                        if (englishFlavor) {
-                            description = englishFlavor.flavor_text.replace(/\f/g, ' ').replace(/\n/g, ' ');
+                        if (englishFlavors.length > 0) {
+                            const uniqueDescriptions = [...new Set(englishFlavors.map(f => f.flavor_text.replace(/\f/g, ' ').replace(/\n/g, ' ')))];
+                            description = uniqueDescriptions.slice(0, 3).join(' ');
                         }
                     }
                     
@@ -164,7 +181,10 @@ async function loadAllPokemon() {
                     stats: stats,
                     height: detailData.height / 10, // dm을 m로 변환
                     weight: detailData.weight / 10, // hg를 kg로 변환
-                    abilities: detailData.abilities.map(a => a.ability.name),
+                    abilities: detailData.abilities.map(a => ({
+                        name: a.ability.name,
+                        url: a.ability.url
+                    })),
                     moves: detailData.moves.map(m => m.move.name), // 기술 목록 저장
                     classification: classification,
                     description: description,
@@ -456,6 +476,14 @@ async function showPokemonDetail(pokemon) {
     // 진화 단계 가져오기
     const evolutionChain = await getEvolutionChain(pokemon.evolutionChainUrl);
     
+    // 특성 한국어 이름 가져오기
+    const koreanAbilities = await Promise.all(
+        pokemon.abilities.map(async (ability) => {
+            const koreanName = await getKoreanAbilityName(ability.url);
+            return koreanName || capitalizeFirst(ability.name);
+        })
+    );
+    
     const typesHTML = pokemon.types.map(type => 
         `<span class="type-badge type-${type}">${typeNames[type] || type}</span>`
     ).join('');
@@ -563,12 +591,7 @@ async function showPokemonDetail(pokemon) {
         <div class="detail-section">
             <h3>능력치</h3>
             ${createRadarChart(pokemon.stats)}
-            <div class="stat-summary">
-                <div class="stat-summary-item">
-                    <span class="stat-summary-label">총합</span>
-                    <span class="stat-summary-value">${(pokemon.stats.hp || 0) + (pokemon.stats.attack || 0) + (pokemon.stats.defense || 0) + (pokemon.stats['special-attack'] || 0) + (pokemon.stats['special-defense'] || 0) + (pokemon.stats.speed || 0)}</span>
-                </div>
-            </div>
+            ${createTotalStatBar((pokemon.stats.hp || 0) + (pokemon.stats.attack || 0) + (pokemon.stats.defense || 0) + (pokemon.stats['special-attack'] || 0) + (pokemon.stats['special-defense'] || 0) + (pokemon.stats.speed || 0))}
         </div>
         
         <div class="detail-section">
@@ -581,7 +604,7 @@ async function showPokemonDetail(pokemon) {
             <h3>기본 정보</h3>
             <p><strong>키:</strong> ${pokemon.height}m</p>
             <p><strong>몸무게:</strong> ${pokemon.weight}kg</p>
-            <p><strong>특성:</strong> ${pokemon.abilities.map(a => capitalizeFirst(a)).join(', ')}</p>
+            <p><strong>특성:</strong> ${koreanAbilities.join(', ')}</p>
         </div>
         
         ${evolutionChain.length > 0 ? `
@@ -743,6 +766,59 @@ function filterPokemon() {
     
     currentPage = 1;
     displayPokemon();
+}
+
+// 총점 막대 그래프 생성 함수
+function createTotalStatBar(totalStat) {
+    const maxTotalStat = 720; // 포켓몬 최대 총합 (대략적인 값)
+    const percentage = (totalStat / maxTotalStat) * 100;
+    
+    // 강할수록 빨간색으로 (0-100%에 따라 색상 변화)
+    let color;
+    if (percentage >= 80) {
+        color = '#dc2626'; // 매우 강함 - 진한 빨간색
+    } else if (percentage >= 65) {
+        color = '#ef4444'; // 강함 - 빨간색
+    } else if (percentage >= 50) {
+        color = '#f97316'; // 보통 - 주황색
+    } else if (percentage >= 35) {
+        color = '#eab308'; // 약함 - 노란색
+    } else {
+        color = '#84cc16'; // 매우 약함 - 연두색
+    }
+    
+    return `
+        <div class="total-stat-bar-container">
+            <div class="total-stat-bar-label">
+                <span>총합: <strong>${totalStat}</strong> / ${maxTotalStat}</span>
+                <span class="total-stat-percentage">${percentage.toFixed(1)}%</span>
+            </div>
+            <div class="total-stat-bar-wrapper">
+                <div class="total-stat-bar" style="width: ${percentage}%; background: ${color};">
+                    <div class="total-stat-bar-fill"></div>
+                </div>
+            </div>
+            <div class="total-stat-legend">
+                <span style="color: #84cc16;">약함</span>
+                <span style="color: #eab308;">보통</span>
+                <span style="color: #f97316;">좋음</span>
+                <span style="color: #ef4444;">강함</span>
+                <span style="color: #dc2626;">매우 강함</span>
+            </div>
+        </div>
+    `;
+}
+
+// 특성 한국어 이름 가져오기
+async function getKoreanAbilityName(abilityUrl) {
+    try {
+        const response = await fetch(abilityUrl);
+        const data = await response.json();
+        const koreanName = data.names.find(name => name.language.name === 'ko');
+        return koreanName ? koreanName.name : null;
+    } catch (error) {
+        return null;
+    }
 }
 
 // 육각형 그래프 생성 함수
