@@ -98,6 +98,23 @@ async function loadAllPokemon() {
                     console.warn(`포켓몬 ${detailData.id}의 한국어 이름을 가져오지 못했습니다.`);
                 }
                 
+                // 기술 정보 추출 (타입별로 그룹화)
+                const movesByType = {};
+                detailData.moves.forEach(move => {
+                    // 레벨업, 기술머신, 기술가르침 등으로 배울 수 있는 기술만 포함
+                    const moveDetails = move.version_group_details.find(
+                        vg => vg.version_group.name === 'sword-shield' || 
+                              vg.version_group.name === 'scarlet-violet' ||
+                              vg.version_group.name === 'sun-moon' ||
+                              vg.version_group.name === 'ultra-sun-ultra-moon'
+                    );
+                    if (moveDetails) {
+                        const moveType = move.move.url.split('/').slice(-2, -1)[0];
+                        // 기술의 타입 정보는 별도로 가져와야 하지만, 여기서는 기술 이름만 저장
+                        // 나중에 필요시 기술 상세 정보를 가져올 수 있음
+                    }
+                });
+                
                 return {
                     id: detailData.id,
                     name: detailData.name,
@@ -108,7 +125,8 @@ async function loadAllPokemon() {
                     stats: stats,
                     height: detailData.height / 10, // dm을 m로 변환
                     weight: detailData.weight / 10, // hg를 kg로 변환
-                    abilities: detailData.abilities.map(a => a.ability.name)
+                    abilities: detailData.abilities.map(a => a.ability.name),
+                    moves: detailData.moves.map(m => m.move.name) // 기술 목록 저장
                 };
             } catch (error) {
                 console.error(`포켓몬 ${index + 1} 로드 실패:`, error);
@@ -198,6 +216,81 @@ function findSuperEffectiveCounters(targetPokemon) {
         .slice(0, 10);
 }
 
+// 포켓몬이 공격할 때 우세한 상대 찾기
+function findAdvantageousMatchups(attackerPokemon) {
+    const advantages = [];
+    
+    // 공격자의 타입으로 공격할 때 효과적인 타입 찾기
+    const effectiveTypes = [];
+    attackerPokemon.types.forEach(attackType => {
+        Object.keys(typeEffectiveness[attackType] || {}).forEach(defenseType => {
+            const effectiveness = typeEffectiveness[attackType][defenseType];
+            if (effectiveness >= 2) {
+                if (!effectiveTypes.includes(defenseType)) {
+                    effectiveTypes.push(defenseType);
+                }
+            }
+        });
+    });
+    
+    // 해당 타입을 가진 포켓몬 찾기
+    allPokemon.forEach(defenderPokemon => {
+        if (defenderPokemon.id === attackerPokemon.id) return;
+        
+        const effectiveness = calculateTypeEffectiveness(attackerPokemon.types, defenderPokemon.types);
+        
+        if (effectiveness >= 2) {
+            // 추천 기술 타입 계산
+            const recommendedMoveTypes = getRecommendedMoveTypes(attackerPokemon.types, defenderPokemon.types);
+            
+            advantages.push({
+                pokemon: defenderPokemon,
+                effectiveness: effectiveness,
+                recommendedMoveTypes: recommendedMoveTypes
+            });
+        }
+    });
+    
+    // 효과성 순으로 정렬하고 상위 15개만 반환
+    return advantages
+        .sort((a, b) => b.effectiveness - a.effectiveness)
+        .slice(0, 15);
+}
+
+// 추천 기술 타입 계산
+function getRecommendedMoveTypes(attackerTypes, defenderTypes) {
+    const recommendedTypes = [];
+    const effectivenessMap = {};
+    
+    // 각 공격 타입에 대해 방어 타입에 대한 효과성 계산
+    Object.keys(typeEffectiveness).forEach(moveType => {
+        const effectiveness = calculateTypeEffectiveness([moveType], defenderTypes);
+        if (effectiveness >= 2) {
+            if (!effectivenessMap[effectiveness]) {
+                effectivenessMap[effectiveness] = [];
+            }
+            effectivenessMap[effectiveness].push(moveType);
+        }
+    });
+    
+    // 효과성이 높은 순으로 정렬
+    const sortedEffectiveness = Object.keys(effectivenessMap).sort((a, b) => b - a);
+    
+    // 상위 효과성 타입들 반환 (최대 3개)
+    sortedEffectiveness.slice(0, 3).forEach(eff => {
+        recommendedTypes.push(...effectivenessMap[eff]);
+    });
+    
+    // 중복 제거 및 공격자가 가진 타입 우선
+    const uniqueTypes = [...new Set(recommendedTypes)];
+    const attackerTypesFirst = [
+        ...attackerTypes.filter(t => uniqueTypes.includes(t)),
+        ...uniqueTypes.filter(t => !attackerTypes.includes(t))
+    ];
+    
+    return attackerTypesFirst.slice(0, 3);
+}
+
 // 포켓몬 카드 표시
 function displayPokemon() {
     const grid = document.getElementById('pokemonGrid');
@@ -260,6 +353,7 @@ function showPokemonDetail(pokemon) {
     
     const weaknesses = findWeaknesses(pokemon.types);
     const counters = findSuperEffectiveCounters(pokemon);
+    const advantages = findAdvantageousMatchups(pokemon);
     
     const typesHTML = pokemon.types.map(type => 
         `<span class="type-badge type-${type}">${typeNames[type] || type}</span>`
@@ -302,6 +396,43 @@ function showPokemonDetail(pokemon) {
         `;
     } else {
         countersHTML = '<p>극상성 포켓몬을 찾을 수 없습니다.</p>';
+    }
+    
+    // 우세한 상대 포켓몬 표시
+    let advantagesHTML = '';
+    if (advantages.length > 0) {
+        advantagesHTML = `
+            <div class="weakness-section">
+                ${advantages.map(advantage => {
+                    const moveTypesHTML = advantage.recommendedMoveTypes.map(type => 
+                        `<span class="type-badge type-${type}">${typeNames[type] || type}</span>`
+                    ).join('');
+                    
+                    return `
+                        <div class="weakness-item" onclick="showPokemonDetail(${JSON.stringify(advantage.pokemon).replace(/"/g, '&quot;')})" style="cursor: pointer; border-left-color: #10b981;">
+                            <h4>${advantage.pokemon.koreanName}</h4>
+                            <div style="margin-bottom: 0.5rem;">
+                                <span style="color: #10b981; font-weight: 600;">효과: ${advantage.effectiveness}x 데미지</span>
+                            </div>
+                            <div style="margin-bottom: 0.5rem;">
+                                <strong style="font-size: 0.9rem; color: #64748b;">추천 기술 타입:</strong>
+                            </div>
+                            <div class="pokemon-types" style="margin-bottom: 0.5rem;">
+                                ${moveTypesHTML || '<span style="color: #64748b;">기술 정보 없음</span>'}
+                            </div>
+                            <div class="pokemon-types">
+                                <span style="font-size: 0.85rem; color: #64748b; margin-right: 0.5rem;">상대 타입:</span>
+                                ${advantage.pokemon.types.map(type => 
+                                    `<span class="type-badge type-${type}">${typeNames[type] || type}</span>`
+                                ).join('')}
+                            </div>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        `;
+    } else {
+        advantagesHTML = '<p>우세한 상대를 찾을 수 없습니다.</p>';
     }
     
     modalBody.innerHTML = `
@@ -362,7 +493,18 @@ function showPokemonDetail(pokemon) {
         
         <div class="detail-section">
             <h3>극상성 포켓몬 (추천 카운터)</h3>
+            <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1rem;">
+                이 포켓몬에게 효과적인 상대 포켓몬들입니다.
+            </p>
             ${countersHTML}
+        </div>
+        
+        <div class="detail-section">
+            <h3>우세한 상대 (이 포켓몬이 유리한 경기)</h3>
+            <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1rem;">
+                이 포켓몬이 상대할 때 유리한 포켓몬들과 추천 기술 타입입니다.
+            </p>
+            ${advantagesHTML}
         </div>
     `;
     
