@@ -85,10 +85,23 @@ async function loadAllPokemon() {
                     stats[stat.stat.name] = stat.base_stat;
                 });
                 
+                // 한국어 이름 가져오기
+                let koreanName = detailData.name; // 기본값은 영어 이름
+                try {
+                    const speciesResponse = await fetch(`https://pokeapi.co/api/v2/pokemon-species/${detailData.id}`);
+                    const speciesData = await speciesResponse.json();
+                    const koreanNameObj = speciesData.names.find(name => name.language.name === 'ko');
+                    if (koreanNameObj) {
+                        koreanName = koreanNameObj.name;
+                    }
+                } catch (error) {
+                    console.warn(`포켓몬 ${detailData.id}의 한국어 이름을 가져오지 못했습니다.`);
+                }
+                
                 return {
                     id: detailData.id,
                     name: detailData.name,
-                    koreanName: detailData.name, // 나중에 한국어 이름으로 교체 가능
+                    koreanName: koreanName,
                     image: detailData.sprites.other['official-artwork'].front_default || 
                            detailData.sprites.front_default,
                     types: types,
@@ -105,9 +118,6 @@ async function loadAllPokemon() {
         
         const pokemonData = await Promise.all(pokemonPromises);
         allPokemon = pokemonData.filter(p => p !== null);
-        
-        // 한국어 이름 가져오기 (선택적, API 호출이 많아서 생략 가능)
-        // 여기서는 영어 이름을 사용하되, 필요시 한국어 이름 API 호출 가능
         
         filteredPokemon = [...allPokemon];
         displayPokemon();
@@ -217,8 +227,8 @@ function createPokemonCard(pokemon) {
     
     card.innerHTML = `
         <div class="pokemon-number">#${String(pokemon.id).padStart(4, '0')}</div>
-        <div class="pokemon-name">${capitalizeFirst(pokemon.name)}</div>
-        <img src="${pokemon.image}" alt="${pokemon.name}" class="pokemon-image" onerror="this.src='https://via.placeholder.com/200?text=No+Image'">
+        <div class="pokemon-name">${pokemon.koreanName}</div>
+        <img src="${pokemon.image}" alt="${pokemon.koreanName}" class="pokemon-image" onerror="this.src='https://via.placeholder.com/200?text=No+Image'">
         <div class="pokemon-types">${typesHTML}</div>
         <div class="pokemon-stats">
             <div class="stat-item">
@@ -279,7 +289,7 @@ function showPokemonDetail(pokemon) {
             <div class="weakness-section">
                 ${counters.map(counter => `
                     <div class="weakness-item" onclick="showPokemonDetail(${JSON.stringify(counter.pokemon).replace(/"/g, '&quot;')})" style="cursor: pointer;">
-                        <h4>${capitalizeFirst(counter.pokemon.name)}</h4>
+                        <h4>${counter.pokemon.koreanName}</h4>
                         <div>효과: ${counter.effectiveness}x</div>
                         <div class="pokemon-types">
                             ${counter.pokemon.types.map(type => 
@@ -296,10 +306,10 @@ function showPokemonDetail(pokemon) {
     
     modalBody.innerHTML = `
         <div class="modal-header">
-            <h2>${capitalizeFirst(pokemon.name)}</h2>
+            <h2>${pokemon.koreanName}</h2>
             <div>#${String(pokemon.id).padStart(4, '0')}</div>
         </div>
-        <img src="${pokemon.image}" alt="${pokemon.name}" class="modal-image" onerror="this.src='https://via.placeholder.com/200?text=No+Image'">
+        <img src="${pokemon.image}" alt="${pokemon.koreanName}" class="modal-image" onerror="this.src='https://via.placeholder.com/200?text=No+Image'">
         
         <div class="detail-section">
             <h3>타입</h3>
@@ -433,8 +443,9 @@ function filterPokemon() {
     const generationFilter = document.getElementById('generationFilter').value;
     
     filteredPokemon = allPokemon.filter(pokemon => {
-        // 검색어 필터
+        // 검색어 필터 (한국어 이름과 영어 이름 모두 검색 가능)
         const matchesSearch = !searchTerm || 
+            pokemon.koreanName.toLowerCase().includes(searchTerm) ||
             pokemon.name.toLowerCase().includes(searchTerm) ||
             String(pokemon.id).includes(searchTerm);
         
